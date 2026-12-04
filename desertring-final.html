@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ececec">
+<title>DesertRing — Expedition Health System</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='32' fill='%230d0d0d'/%3E%3Ccircle cx='32' cy='32' r='15' fill='none' stroke='%23d4fb4d' stroke-width='7'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.3.4/mqtt.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+:root{--outer:#ececec;--main:#f3f3f3;--card:#fff;--ink:#0d0d0d;--muted:#8a8a8a;--line:#e7e7e7;--lime:#d4fb4d;--blue:#dcebf7;--red:#ff5a4f;--accent:var(--lime)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--outer);color:var(--ink);font-family:"DM Sans",sans-serif;min-height:100vh;padding:14px}
+body.alert-mode{--accent:#ffb3ac;--main:#f7eceb}
+button{font:inherit;cursor:pointer;color:inherit}
+h1,h2,h3,h4,p{margin:0}
+.shell{max-width:1440px;margin:auto;background:var(--card);border-radius:28px;padding:16px 20px 20px}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.brand{display:flex;align-items:center;gap:10px;padding:2px 8px 2px 2px}
+.logo{width:44px;height:44px;border-radius:50%;background:var(--ink);display:grid;place-items:center}
+.brand b{display:block;font:600 13px "Space Grotesk";line-height:1.1}.brand small{font-size:10px}
+.top-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pill{display:flex;align-items:center;gap:8px;height:38px;padding:0 14px;border:1px solid var(--line);border-radius:30px;background:#fff;font-size:12px;font-weight:500}
+.dot{width:8px;height:8px;border-radius:50%;background:#f5a623}
+.pill.live .dot{background:#2bc48a}
+.round{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:#fff;display:grid;place-items:center;font-size:15px}
+.round.dark{background:var(--ink);color:#fff;border-color:var(--ink)}
+.round[aria-pressed=true]{background:var(--lime);border-color:var(--lime);color:var(--ink)}
+.frame{display:grid;grid-template-columns:52px 1fr;gap:14px}
+.side{display:flex;flex-direction:column;gap:10px;padding-top:6px;position:sticky;top:14px;align-self:start}
+.side a{width:40px;height:40px;border-radius:50%;background:#fff;border:1px solid var(--line);display:grid;place-items:center;text-decoration:none;color:var(--ink);font-size:15px}
+.side a:first-child{background:var(--lime);border-color:var(--lime)}
+.side a:hover,.round:hover,.btn:hover{border-color:var(--ink)}
+.main{background:var(--main);border-radius:24px;padding:26px;min-width:0}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.head h2{font:600 clamp(34px,5vw,50px)/1 "Space Grotesk";letter-spacing:-2px}
+.head h2+p{font:500 clamp(22px,3vw,30px)/1.1 "Space Grotesk";color:#a3a3a3;letter-spacing:-1px;margin-top:2px}
+.head-actions{display:flex;gap:8px;flex-wrap:wrap}
+.btn{height:40px;padding:0 16px;border:1px solid var(--line);background:#fff;border-radius:30px;font-size:12px;font-weight:600;transition:.15s}
+.btn.dark{background:var(--ink);color:#fff;border-color:var(--ink);display:flex;align-items:center;gap:12px;padding-right:5px}
+.btn.dark i{width:30px;height:30px;border-radius:50%;background:#fff;color:var(--ink);display:grid;place-items:center;font-style:normal}
+.btn.lime{background:var(--lime);border-color:var(--lime)}
+.btn.sos{background:var(--red);border-color:var(--red);color:#fff}
+.btn.alert{background:var(--ink);color:var(--lime);border-color:var(--ink)}
+.btn:focus-visible,.round:focus-visible,.side a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.alert-banner{display:none;align-items:center;gap:12px;background:var(--red);color:#fff;border-radius:18px;padding:14px 18px;margin-bottom:14px}
+.alert-banner.show{display:flex}
+.alert-banner strong{display:block;font-size:14px}.alert-banner span{font-size:12px;opacity:.92}
+.row{display:grid;gap:12px;margin-bottom:12px}
+.r1{grid-template-columns:2.1fr 1fr 1.2fr}
+.r2{grid-template-columns:1.2fr .8fr 1fr}
+.r3{grid-template-columns:1.7fr 1fr}
+.r4{grid-template-columns:1.4fr 1fr}
+.card{background:var(--card);border-radius:20px;padding:18px;min-width:0}
+.card.blue{background:var(--blue)}.card.accent{background:var(--accent);transition:background .3s}
+.tag{display:inline-block;background:var(--lime);border-radius:20px;padding:2px 8px;font-size:9px;font-weight:700}
+.label{font-size:12px;color:#555;display:flex;align-items:center;gap:8px}
+.chip{width:14px;height:14px;border-radius:4px;background:var(--lime)}
+.kpis{display:flex;gap:28px;align-items:center;flex-wrap:wrap;margin:10px 0 6px}
+.kpis div{display:flex;align-items:baseline;gap:8px}
+.kpis b{font:500 28px "Space Grotesk";letter-spacing:-1px}
+.kpis small{font-size:10px;color:var(--muted)}
+.chart-wrap{height:230px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.tabs .btn{height:32px;font-size:11px}
+.big{font:500 clamp(48px,5vw,68px)/1 "Space Grotesk";letter-spacing:-3px;margin:14px 0 10px}
+.big span{font-size:.45em;letter-spacing:0;margin-left:4px;font-weight:500}
+.sub{font-size:10px;color:var(--muted)}
+.stack{display:grid;gap:12px;grid-template-rows:1fr 1fr}
+.contrib{display:grid;grid-template-columns:86px 1fr 30px;align-items:center;gap:8px;margin:11px 0;font-size:11px}
+.track{height:6px;background:#eee;border-radius:8px;overflow:hidden}
+.track i{display:block;height:100%;width:0;background:var(--ink);border-radius:8px;transition:width .5s}
+.contrib b{text-align:right;font-size:11px}
+.duo{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line);margin:14px -18px -18px}
+.duo div{padding:14px 18px}.duo div+div{border-left:1px solid var(--line)}
+.duo strong{display:block;font:500 28px "Space Grotesk";letter-spacing:-1.5px;margin-top:6px}
+.duo .unit,.unit{font:400 12px "DM Sans";letter-spacing:0;color:var(--muted)}
+.gauge{width:170px;height:170px;position:relative;display:grid;place-items:center;flex:none}
+.gauge svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.gauge circle{fill:none;stroke-width:12}
+.gauge .t{stroke:#ffffff80}
+.gauge .progress{stroke:var(--ink);stroke-linecap:round;stroke-dasharray:502;stroke-dashoffset:502;transition:stroke-dashoffset .7s}
+.gauge strong{font:600 50px "Space Grotesk";letter-spacing:-3px;position:relative;line-height:1}
+.risk{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.risk h4{font:600 20px "Space Grotesk";letter-spacing:-.5px;margin:10px 0 6px}
+.risk p{font-size:12px;line-height:1.5;max-width:260px}
+.status{display:inline-block;background:var(--ink);color:var(--lime);border-radius:20px;padding:5px 12px;font-size:11px;font-weight:700}
+.status.warn{background:#f5a623;color:var(--ink)}.status.danger{background:var(--red);color:#fff}
+.body{height:230px;width:auto;margin-left:auto;flex:none}
+.body text{font:600 10px "DM Sans";fill:#0d0d0d}
+.pulse{transform-box:fill-box;transform-origin:center;animation:pulse 1.3s ease-out infinite}
+@keyframes pulse{0%{transform:scale(.6);opacity:.9}100%{transform:scale(2.6);opacity:0}}
+.message{font-size:11px;margin-top:14px;min-height:16px;border-top:1px solid #0000001f;padding-top:10px}
+.rows div{display:flex;justify-content:space-between;align-items:baseline;padding:12px 0;border-bottom:1px solid var(--line)}
+.rows div:last-child{border:0}
+.rows strong{font:500 24px "Space Grotesk";letter-spacing:-1px}
+.rows strong.gps{font-size:14px;letter-spacing:0}
+.checklist{display:grid;gap:12px;margin-top:14px}
+.check-item{display:flex;gap:10px;align-items:flex-start;font-size:12px;line-height:1.4}
+.check-item input{accent-color:var(--ink);margin:2px 0 0;width:15px;height:15px}
+.log-wrap{max-height:225px;overflow:auto;margin-top:10px}
+.log-table{width:100%;border-collapse:collapse;font-size:12px}
+.log-table th{text-align:left;color:var(--muted);font-weight:500;padding:8px 6px;border-bottom:1px solid var(--line)}
+.log-table td{padding:10px 6px;border-bottom:1px solid var(--line)}
+.empty{text-align:center;color:var(--muted);padding:22px}
+.footer{display:flex;justify-content:space-between;gap:16px;margin-top:14px;color:var(--muted);font-size:10px;line-height:1.6}
+/* Ajouts : carte GPS, assistant, scénarios */
+#map{height:330px;border-radius:16px;overflow:hidden;border:1px solid var(--line);margin-top:12px;z-index:0}
+.mk{width:20px;height:20px;border-radius:50%;background:var(--lime);border:3px solid var(--ink);box-shadow:0 0 0 6px #d4fb4d66}
+.mk.alert{background:var(--red);box-shadow:0 0 0 8px #ff5a4f66}
+.pin{width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font:700 11px "DM Sans"}
+.stat{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:11px 0;border-bottom:1px solid var(--line);font-size:12px}
+.stat strong{font:500 17px "Space Grotesk";letter-spacing:-.5px;text-align:right}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.chat{height:240px;overflow:auto;background:var(--main);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.bubble{padding:9px 12px;border-radius:14px;font-size:12px;line-height:1.55;max-width:90%;white-space:pre-wrap}
+.bot{background:#fff;align-self:flex-start}.me{background:var(--ink);color:#fff;align-self:flex-end}
+.bubble.warn{background:var(--red);color:#fff}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.chips .btn{height:30px;font-size:11px}
+.chat-in{display:flex;gap:8px;margin-top:10px}
+.chat-in input{flex:1;min-width:0;height:40px;border:1px solid var(--line);border-radius:30px;padding:0 14px;font:inherit;font-size:12px;background:#fff}
+select{height:40px;border:1px solid var(--line);border-radius:30px;padding:0 12px;background:#fff;font:inherit;font-size:12px}
+.field{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.note{font-size:11px;color:var(--muted);line-height:1.5;margin-top:10px}
+@media(max-width:1000px){.r1,.r2,.r3,.r4{grid-template-columns:1fr}.stack{grid-template-rows:auto}}
+@media(max-width:700px){.frame{grid-template-columns:1fr}.side{flex-direction:row;overflow:auto;position:static}.main{padding:16px}.footer{flex-direction:column}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="topbar">
+    <div class="brand"><div class="logo"><svg width="32" height="32" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="gsL" x1="0" x2="1"><stop offset="0" stop-color="#a87a10"/><stop offset=".45" stop-color="#f4cf5a"/><stop offset="1" stop-color="#8a610b"/></linearGradient><linearGradient id="gfL" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff2a8"/><stop offset=".5" stop-color="#e6b422"/><stop offset="1" stop-color="#9a6d0d"/></linearGradient></defs><ellipse cx="40" cy="32" rx="17" ry="22" fill="url(#gsL)"/><rect x="26" y="10" width="14" height="44" fill="url(#gsL)"/><ellipse cx="26" cy="32" rx="17" ry="22" fill="url(#gfL)"/><ellipse cx="26" cy="32" rx="13.5" ry="18.5" fill="#0d0d0d" stroke="#2b2b2b" stroke-width="1.6"/><ellipse cx="31" cy="32" rx="11" ry="16" fill="#050505"/><circle cx="18.5" cy="22" r="1.9" fill="#3fe36a"/><circle cx="16.5" cy="32" r="1.9" fill="#ff3b30"/><circle cx="18.5" cy="42" r="1.9" fill="#3fe36a"/></svg></div><div><b>DesertRing</b><small>Expedition health system</small></div></div>
+    <div class="top-actions">
+      <div class="pill" id="connection"><i class="dot"></i><span id="connectionText">Simulation locale</span></div>
+      <div class="pill">⌖ Namib Desert, Namibie</div>
+      <div class="pill">● Expédition active<span id="clock"></span></div>
+      <button class="round dark" id="btnSound" aria-pressed="false" aria-label="Alerte sonore" title="Alerte sonore">♫</button>
+    </div>
+  </header>
+
+  <div class="frame">
+    <nav class="side" aria-label="Sections">
+      <a href="#risk" title="Indice">◈</a><a href="#metrics" title="Capteurs">♡</a><a href="#evol" title="Évolution">∿</a><a href="#gps" title="Carte GPS">⌖</a><a href="#assistant" title="Assistant">✧</a><a href="#pre" title="Pré-départ">✓</a><a href="#journal" title="Journal">≡</a>
+    </nav>
+
+    <main class="main">
+      <div class="head">
+        <div><h2>Dashboard</h2><p>Surveillance de l'explorateur</p></div>
+        <div class="head-actions">
+          <button class="btn" id="btnCsv">↓ Exporter CSV</button>
+          <button class="btn alert" id="btnSim">Simuler un dépassement</button>
+          <button class="btn sos" id="btnSos">SOS au QG</button>
+          <button class="btn dark" id="btnDemo">Démo · 60 s <i>→</i></button>
+        </div>
+      </div>
+
+      <div class="alert-banner" id="alertBanner" role="alert">
+        <span style="font-size:22px">⚠</span>
+        <div><strong>Attention — seuil de vigilance dépassé</strong><span>Interrompez l'effort, rejoignez un endroit ombragé et demandez une évaluation humaine. Alerte de démonstration.</span></div>
+      </div>
+
+      <div class="row r1">
+        <section class="card" id="evol">
+          <div class="label"><i class="chip"></i> Évolution des mesures</div>
+          <div class="kpis">
+            <div><b id="kRisk">0</b><span class="tag">/100</span><small>risque</small></div>
+            <div><b id="kBpm">72</b><span class="tag">bpm</span><small>rythme</small></div>
+            <div><b id="kTemp">36.8°</b><span class="tag">corps</span></div>
+          </div>
+          <div class="chart-wrap" id="wrap1"><canvas id="chart" aria-label="Graphique du risque et du rythme cardiaque"></canvas></div>
+          <div class="chart-wrap" id="wrap2" hidden><canvas id="chart2" aria-label="Graphique de la température de l'air et de l'hydratation"></canvas></div>
+          <div class="tabs">
+            <button class="btn lime" id="tab1" type="button">Risque &amp; rythme</button>
+            <button class="btn" id="tab2" type="button">Température &amp; hydratation</button>
+          </div>
+        </section>
+
+        <div class="stack" id="metrics">
+          <section class="card"><div class="label">Saturation SpO₂</div>
+            <div class="big"><span id="vSpo2" style="font-size:1em;margin:0">98</span><span>%</span></div>
+            <div class="sub">Oxygénation sanguine</div></section>
+          <section class="card blue"><div class="label">Rythme cardiaque</div>
+            <div class="big"><span id="vBpm" style="font-size:1em;margin:0">72</span><span>bpm</span></div>
+            <div class="sub">Fréquence cardiaque</div></section>
+        </div>
+
+        <section class="card">
+          <div class="label"><i class="chip"></i> Contribution au score</div>
+          <div style="margin-top:8px">
+            <div class="contrib"><span>Fréq. card.</span><div class="track"><i id="barHeart"></i></div><b id="partHeart">0</b></div>
+            <div class="contrib"><span>Temp. air</span><div class="track"><i id="barAir"></i></div><b id="partAir">0</b></div>
+            <div class="contrib"><span>Hydratation*</span><div class="track"><i id="barHydra"></i></div><b id="partHydra">0</b></div>
+            <div class="contrib"><span>Temp. corps</span><div class="track"><i id="barBody"></i></div><b id="partBody">0</b></div>
+          </div>
+          <div class="duo">
+            <div><span class="sub">Température corps</span><strong><span id="vTemp">36.8</span><span class="unit"> °C</span></strong></div>
+            <div><span class="sub">Température air</span><strong><span id="vAir">38.0</span><span class="unit"> °C</span></strong></div>
+          </div>
+        </section>
+      </div>
+
+      <div class="row r2">
+        <section class="card accent" id="risk">
+          <div class="label">Indice de stress thermique</div>
+          <div class="risk" style="margin-top:12px">
+            <div class="gauge">
+              <svg viewBox="0 0 180 180" aria-hidden="true"><circle class="t" cx="90" cy="90" r="80"></circle><circle class="progress" id="gaugeProgress" cx="90" cy="90" r="80"></circle></svg>
+              <strong id="vRisk">0</strong>
+            </div>
+            <div>
+              <span class="status" id="riskStatus">● Situation stable</span>
+              <h4 id="riskTitle">Conditions favorables</h4>
+              <p id="riskDescription">Les paramètres reçus restent sous le seuil de vigilance défini pour cette démonstration.</p>
+            </div>
+            <svg class="body" viewBox="0 0 170 250" role="img" aria-label="Silhouette de l'explorateur avec capteurs cœur et température">
+              <g transform="translate(20 0)" fill="#ffffff70" stroke="#0d0d0d" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
+                <circle cx="60" cy="22" r="14"/>
+                <path d="M52 36L52 44C38 47 30 52 28 66L22 118L30 120L38 82L40 122L36 192L38 238L52 238L58 160L62 160L68 238L82 238L84 192L80 122L82 82L90 120L98 118L92 66C90 52 82 47 68 44L68 36Z"/>
+                <path d="M44 64Q60 74 76 64M48 100H72" fill="none" stroke-width="1" opacity=".5"/>
+                <path d="M60 22H112M68 70H112" fill="none" stroke-width="1" stroke-dasharray="2 3"/>
+                <circle class="pulse" cx="68" cy="70" r="5" fill="#0d0d0d" stroke="none"/>
+                <circle cx="68" cy="70" r="4" fill="#0d0d0d" stroke="none"/>
+                <circle cx="60" cy="22" r="3.5" fill="#0d0d0d" stroke="none"/>
+              </g>
+              <text x="136" y="19" id="svTemp">36.8 °C</text>
+              <text x="136" y="67" id="svBpm">72 bpm</text>
+            </svg>
+          </div>
+          <p class="message" id="message" aria-live="polite"></p>
+        </section>
+
+        <section class="card">
+          <div class="label"><i class="chip"></i> Environnement</div>
+          <div class="rows" style="margin-top:8px">
+            <div><span class="sub">Hydratation* (indice simulé)</span><strong><span id="vHydra">90</span><span class="unit"> %</span></strong></div>
+            <div><span class="sub">Position GPS</span><strong class="gps" id="vGps">--</strong></div>
+          </div>
+        </section>
+
+        <section class="card" id="pre">
+          <div class="label" style="justify-content:space-between"><span>Pré-départ</span><span class="tag" id="checkProgress">0 / 5 validés</span></div>
+          <div class="checklist" id="checklist">
+            <label class="check-item"><input type="checkbox"> Réserve d'eau suffisante pour la durée prévue</label>
+            <label class="check-item"><input type="checkbox"> Bague, téléphone et radio chargés</label>
+            <label class="check-item"><input type="checkbox"> Moyens de communication testés</label>
+            <label class="check-item"><input type="checkbox"> Trousse de secours disponible</label>
+            <label class="check-item"><input type="checkbox"> Itinéraire et point de secours identifiés</label>
+          </div>
+        </section>
+      </div>
+
+      <div class="row r3" id="gps">
+        <section class="card">
+          <div class="label"><i class="chip"></i> Carte et position GPS</div>
+          <div id="map" role="application" aria-label="Carte de la position de l'explorateur"></div>
+          <p class="note" id="mapMessage">Position de démonstration dans le Namib. La position réelle de l'appareil demande votre autorisation et fonctionne en HTTPS.</p>
+        </section>
+        <section class="card">
+          <div class="label"><i class="chip"></i> Navigation</div>
+          <div class="stat"><span>Position</span><strong id="gpsCoords">--</strong></div>
+          <div class="stat"><span>Source</span><strong id="gpsSrc">Démo</strong></div>
+          <div class="stat"><span>Distance parcourue</span><strong id="gpsDist">0 m</strong></div>
+          <div class="stat"><span>Camp de base</span><strong id="gpsCamp">--</strong></div>
+          <div class="stat"><span>Point d'eau</span><strong id="gpsWater">--</strong></div>
+          <div class="btnrow">
+            <button class="btn lime" id="btnLocate" type="button">Ma position GPS</button>
+            <button class="btn" id="btnDemoGps" type="button">Parcours démo Namib</button>
+          </div>
+        </section>
+      </div>
+
+      <div class="row r4" id="assistant">
+        <section class="card">
+          <div class="label"><i class="chip"></i> Assistant DesertRing</div>
+          <div class="chat" id="chatLog" aria-live="polite"><div class="bubble bot">Bonjour ! Je peux expliquer le score, dire quoi faire, indiquer le camp ou le point d'eau le plus proche et résumer la mission. Je suis un assistant à règles : pas de diagnostic médical.</div></div>
+          <div class="chips" id="chips">
+            <button class="btn" type="button">Pourquoi ce score ?</button>
+            <button class="btn" type="button">Que faire maintenant ?</button>
+            <button class="btn" type="button">Où est l'eau ?</button>
+            <button class="btn" type="button">Bilan de mission</button>
+          </div>
+          <div class="chat-in"><input id="chatInput" placeholder="Posez une question…" maxlength="300" aria-label="Question à l'assistant"><button class="btn dark" id="sendChat" type="button" style="padding-right:16px">Envoyer</button></div>
+        </section>
+        <section class="card" id="scen">
+          <div class="label"><i class="chip"></i> Scénarios de simulation</div>
+          <div class="field">
+            <label for="scenario" class="sub">Mode</label>
+            <select id="scenario"><option value="normal">Normal</option><option value="heat">Chaleur extrême</option><option value="malaise">Malaise simulé</option></select>
+            <button class="btn lime" id="applyScenario" type="button">Appliquer</button>
+          </div>
+          <p class="note" id="scenarioMessage">Si Wokwi est connecté, le mode est envoyé à l'ESP32 par MQTT (LED et buzzer réagissent). Sinon, la simulation locale le applique.</p>
+          <div class="stat" style="margin-top:12px"><span>Mode actif</span><strong id="modeLabel">Normal</strong></div>
+          <div class="stat"><span>Source des données</span><strong id="srcLabel">Simulation</strong></div>
+        </section>
+      </div>
+
+      <section class="card" id="journal">
+        <div class="label" style="justify-content:space-between"><span><i class="chip" style="display:inline-block;vertical-align:middle;margin-right:8px"></i>Journal de mission</span><button class="btn" id="clearHistory" type="button" style="height:30px;font-size:11px">Effacer</button></div>
+        <div class="log-wrap"><table class="log-table"><thead><tr><th>Date / heure</th><th>Événement</th><th>Risque</th><th>Source</th></tr></thead><tbody id="log"></tbody></table></div>
+      </section>
+
+      <footer class="footer">
+        <span>* L'hydratation est un indice simulé et ne constitue pas une mesure physiologique directe. Le score est un indicateur expérimental, pas un diagnostic médical. Le broker HiveMQ est public : n'y envoyez aucune donnée réelle.</span>
+        <span>DesertRing · Prototype IoT · Données de démonstration</span>
+      </footer>
+    </main>
+  </div>
+</div>
+
+<script>
+"use strict";
+const TOPIC = "nuitinfo2026/desertring/data";
+const CMD_TOPIC = "nuitinfo2026/desertring/command";
+const SOS_TOPIC = "nuitinfo2026/desertring/sos";
+const SEUIL = 60;
+const CAMP = {lat:-24.7360, lng:15.2830}, WATER = {lat:-24.7255, lng:15.3000}, CENTER = {lat:-24.7312, lng:15.2907};
+const $ = id => document.getElementById(id);
+const clamp = (v,a,b) => Math.min(b,Math.max(a,v));
+const noise = a => (Math.random()-.5)*2*a;
+
+let state = {bpm:72,temp:36.8,tair:38,hydra:90,spo2:98};
+let mode = "normal", effort = 0, shock = 0, simT = 0, tick = 0;
+let lastMsg = 0, brokerOk = false, client = null;
+let soundOn = false, audioCtx = null, alertOn = false, demoTime = -1;
+let rows = [], view = {s:state, r:0, p:{}};
+let stats = {maxBpm:0, maxRisk:0, alerts:0, start:Date.now()};
+let logs = [];
+try{ logs = JSON.parse(localStorage.getItem("desertring_log") || "[]"); }catch(e){ logs = []; }
+const MODES = {normal:"Normal", heat:"Chaleur extrême", malaise:"Malaise simulé"};
+
+/* ===== Score de risque : même formule que le sketch ESP32 ===== */
+const parts = s => ({
+  heart: Math.max(0,s.bpm-90)*.6, air: Math.max(0,s.tair-38)*2.5,
+  hydra: Math.max(0,75-s.hydra)*.8, body: Math.max(0,s.temp-37.2)*25
+});
+const riskScore = s => { const p = parts(s); return clamp(p.heart+p.air+p.hydra+p.body, 0, 100); };
+
+/* ===== Jumeau numérique JS (repli quand Wokwi est arrêté) ===== */
+function simulate(){
+  simT++;
+  const heat = mode==="heat", ill = mode==="malaise";
+  state.tair = clamp((heat?44:38) + 9*Math.sin(simT/150) + noise(.3), 20, 52);
+  if (Math.random() < .006) effort += 20 + Math.random()*40;
+  effort *= .97;
+  if (heat) effort = Math.max(effort, 35);
+  if (ill)  effort = Math.max(effort, 110);
+  state.bpm  = clamp(72 + effort + (state.tair-35)*.8 + noise(2), 40, 200);
+  state.temp = 36.8 + effort*.012 + Math.max(0,state.tair-40)*.03 + noise(.03);
+  state.hydra = Math.max(25, state.hydra - (heat?.05:.01) - effort*.0005);
+  state.spo2 = clamp(98 - effort*.01 + noise(.3), 85, 100);
+}
+
+/* ===== Journal conservé dans le navigateur ===== */
+const source = () => (Date.now()-lastMsg < 3000) ? "Wokwi" : "Simulation";
+function addHistory(event, risk, src){
+  logs.unshift({date:new Date().toLocaleString("fr-FR"), event, risk:Math.round(risk), src:src || source()});
+  if (logs.length > 100) logs.length = 100;
+  try{ localStorage.setItem("desertring_log", JSON.stringify(logs)); }catch(e){}
+  renderHistory();
+}
+function renderHistory(){
+  const body = $("log"); body.replaceChildren();
+  if (!logs.length){ body.innerHTML = '<tr><td colspan="4" class="empty">Aucun événement enregistré pour le moment.</td></tr>'; return; }
+  logs.forEach(x => {
+    const tr = document.createElement("tr");
+    [x.date, x.event, x.risk+"/100", x.src].forEach(v => { const td = document.createElement("td"); td.textContent = v; tr.appendChild(td); });
+    body.appendChild(tr);
+  });
+}
+
+/* ===== Son ===== */
+function beep(n=3){
+  if (!soundOn || !audioCtx) return;
+  for (let i=0;i<n;i++){
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = "sine"; o.frequency.value = 850; g.gain.value = .08;
+    o.connect(g); g.connect(audioCtx.destination);
+    const t = audioCtx.currentTime + i*.32; o.start(t); o.stop(t+.16);
+  }
+}
+
+/* ===== MQTT : réception des mesures et envoi de commandes ===== */
+function publish(topic, payload){
+  if (client && client.connected) client.publish(topic, typeof payload === "string" ? payload : JSON.stringify(payload), {qos:0, retain:false});
+}
+function connectMQTT(){
+  if (typeof mqtt === "undefined") return;
+  try{
+    client = mqtt.connect("wss://broker.hivemq.com:8884/mqtt", {connectTimeout:5000, reconnectPeriod:3000, clean:true});
+    client.on("connect", () => { brokerOk = true; client.subscribe(TOPIC); });
+    client.on("close", () => { brokerOk = false; });
+    client.on("error", () => { brokerOk = false; });
+    client.on("message", (_, m) => {
+      try{
+        const d = JSON.parse(m.toString());
+        if (!["bpm","temp","tair","hydra","spo2"].every(k => Number.isFinite(d[k]))) return;
+        state = {bpm:d.bpm, temp:d.temp, tair:d.tair, hydra:d.hydra, spo2:d.spo2};
+        lastMsg = Date.now();
+      }catch(e){}
+    });
+  }catch(e){ console.warn("MQTT indisponible", e); }
+}
+function updateConn(){
+  const live = Date.now()-lastMsg < 3000;
+  $("connection").className = "pill" + (live ? " live" : "");
+  $("connectionText").textContent = live ? "Wokwi connecté" : brokerOk ? "Broker connecté · simulation locale" : "Simulation locale";
+  $("srcLabel").textContent = live ? "Wokwi (MQTT)" : "Simulation locale";
+}
+
+/* ===== Graphiques ===== */
+const N = 120, labels = Array(N).fill("");
+const dRisk = Array(N).fill(null), dBpm = Array(N).fill(null), dSeuil = Array(N).fill(SEUIL);
+const dAir = Array(N).fill(null), dHydra = Array(N).fill(null);
+const tickStyle = {color:"#999", font:{size:9}};
+const chart = new Chart($("chart"), {
+  type:"line",
+  data:{labels, datasets:[
+    {label:"Indice de risque", data:dRisk, borderColor:"#0d0d0d", backgroundColor:"#d4fb4d88", fill:true, tension:.35, pointRadius:0, borderWidth:2, yAxisID:"y"},
+    {label:"Seuil 60", data:dSeuil, borderColor:"#ff5a4f", borderDash:[5,5], pointRadius:0, borderWidth:1, yAxisID:"y"},
+    {label:"Rythme cardiaque", data:dBpm, borderColor:"#5b8def", tension:.35, pointRadius:0, borderWidth:2, yAxisID:"y2"}
+  ]},
+  options:{maintainAspectRatio:false, animation:false, interaction:{mode:"index", intersect:false},
+    plugins:{legend:{labels:{color:"#666", usePointStyle:true, boxWidth:7, font:{family:"DM Sans", size:10}}}},
+    scales:{
+      x:{ticks:{...tickStyle, maxTicksLimit:6}, grid:{color:"#efefef"}},
+      y:{min:0, max:100, ticks:tickStyle, grid:{color:"#efefef"}, title:{display:true, text:"Risque /100", color:"#888", font:{size:10}}},
+      y2:{position:"right", min:40, max:200, ticks:tickStyle, grid:{drawOnChartArea:false}, title:{display:true, text:"BPM", color:"#888", font:{size:10}}}}}
+});
+const chart2 = new Chart($("chart2"), {
+  type:"line",
+  data:{labels, datasets:[
+    {label:"Température air °C", data:dAir, borderColor:"#ff8a3d", tension:.35, pointRadius:0, borderWidth:2, yAxisID:"y"},
+    {label:"Hydratation %", data:dHydra, borderColor:"#0d0d0d", backgroundColor:"#dcebf7aa", fill:true, tension:.35, pointRadius:0, borderWidth:2, yAxisID:"y2"}
+  ]},
+  options:{maintainAspectRatio:false, animation:false, interaction:{mode:"index", intersect:false},
+    plugins:{legend:{labels:{color:"#666", usePointStyle:true, boxWidth:7, font:{family:"DM Sans", size:10}}}},
+    scales:{
+      x:{ticks:{...tickStyle, maxTicksLimit:6}, grid:{color:"#efefef"}},
+      y:{min:20, max:55, ticks:tickStyle, grid:{color:"#efefef"}, title:{display:true, text:"°C", color:"#888", font:{size:10}}},
+      y2:{position:"right", min:0, max:100, ticks:tickStyle, grid:{drawOnChartArea:false}, title:{display:true, text:"%", color:"#888", font:{size:10}}}}}
+});
+function showTab(n){
+  $("wrap1").hidden = n !== 1; $("wrap2").hidden = n !== 2;
+  $("tab1").classList.toggle("lime", n === 1); $("tab2").classList.toggle("lime", n === 2);
+  (n === 1 ? chart : chart2).resize();
+}
+$("tab1").addEventListener("click", () => showTab(1));
+$("tab2").addEventListener("click", () => showTab(2));
+
+/* ===== GPS et carte ===== */
+const rad = x => x*Math.PI/180;
+function hav(a,b){
+  const dLa = rad(b.lat-a.lat), dLo = rad(b.lng-a.lng);
+  const x = Math.sin(dLa/2)**2 + Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLo/2)**2;
+  return 2*6371000*Math.asin(Math.sqrt(x));
+}
+const fmtDist = m => m < 1000 ? Math.round(m)+" m" : (m/1000).toFixed(2)+" km";
+function cap(a,b){
+  const y = Math.sin(rad(b.lng-a.lng))*Math.cos(rad(b.lat));
+  const x = Math.cos(rad(a.lat))*Math.sin(rad(b.lat)) - Math.sin(rad(a.lat))*Math.cos(rad(b.lat))*Math.cos(rad(b.lng-a.lng));
+  return ["N","NE","E","SE","S","SO","O","NO"][Math.round(((Math.atan2(y,x)*180/Math.PI)+360)%360/45)%8];
+}
+const demoPos = k => ({lat:CENTER.lat + .004*Math.sin(k/200), lng:CENTER.lng + .006*Math.sin(k/130+1)});
+let gps = demoPos(0), gpsMode = "demo", gpsT = 0, dist = 0, trail = [], watchId = null, map = null, marker = null, line = null, route = null, accuracy = null;
+
+function initMap(){
+  if (typeof L === "undefined"){ $("mapMessage").textContent = "Carte indisponible (Leaflet non chargé). Les coordonnées restent affichées."; return; }
+  map = L.map("map").setView([gps.lat, gps.lng], 14);
+  /* Fonds de carte : CARTO (plan clair) et Esri (satellite). Le serveur tile.openstreetmap.org bloque les pages sans Referer (403). */
+  const plan = L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {subdomains:"abcd", maxZoom:19, attribution:"&copy; OpenStreetMap &copy; CARTO"});
+  const sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {maxZoom:18, attribution:"Tiles &copy; Esri"});
+  plan.addTo(map);
+  L.control.layers({"Plan":plan, "Satellite":sat}, null, {position:"topright"}).addTo(map);
+  let errs = 0;
+  plan.on("tileerror", () => {
+    if (++errs === 4 && map.hasLayer(plan)){ map.removeLayer(plan); sat.addTo(map); $("mapMessage").textContent = "Fond Plan indisponible : passage en vue satellite."; }
+  });
+  const pin = t => L.divIcon({className:"", html:'<div class="pin">'+t+'</div>', iconSize:[24,24]});
+  L.marker([CAMP.lat, CAMP.lng], {icon:pin("C")}).addTo(map).bindPopup("Camp de base");
+  L.marker([WATER.lat, WATER.lng], {icon:pin("E")}).addTo(map).bindPopup("Point d'eau");
+  line = L.polyline([], {color:"#0d0d0d", weight:3, dashArray:"6 6"}).addTo(map);
+  route = L.polyline([], {color:"#ff5a4f", weight:4}).addTo(map);
+  marker = L.marker([gps.lat, gps.lng], {icon:L.divIcon({className:"", html:'<div class="mk"></div>', iconSize:[20,20]})}).addTo(map).bindPopup("Explorateur");
+}
+function setPos(lat, lng){
+  const next = {lat, lng};
+  if (trail.length) dist += hav(gps, next);
+  gps = next; trail.push([lat, lng]); if (trail.length > 400) trail.shift();
+  if (map){
+    marker.setLatLng([lat,lng]); line.setLatLngs(trail);
+    if (alertOn) route.setLatLngs([[lat,lng],[CAMP.lat,CAMP.lng]]);
+    if (!map.getBounds().contains([lat,lng])) map.panTo([lat,lng]);
+  }
+  updateGpsUI();
+}
+function gpsAlert(on){
+  if (!map) return;
+  const el = marker.getElement(); if (el && el.firstChild) el.firstChild.classList.toggle("alert", on);
+  if (on){
+    route.setLatLngs([[gps.lat,gps.lng],[CAMP.lat,CAMP.lng]]);
+    map.fitBounds([[gps.lat,gps.lng],[CAMP.lat,CAMP.lng]], {padding:[50,50], maxZoom:16});
+    $("mapMessage").textContent = "ALERTE : explorateur immobilisé. Camp de base à " + fmtDist(hav(gps,CAMP)) + " au " + cap(gps,CAMP) + ".";
+  } else {
+    route.setLatLngs([]);
+    $("mapMessage").textContent = "Retour à la normale : l'explorateur peut repartir.";
+  }
+}
+function updateGpsUI(){
+  const txt = Math.abs(gps.lat).toFixed(4)+"° "+(gps.lat<0?"S":"N")+" · "+Math.abs(gps.lng).toFixed(4)+"° "+(gps.lng<0?"O":"E");
+  $("vGps").textContent = txt; $("gpsCoords").textContent = txt;
+  $("gpsSrc").textContent = gpsMode === "real" ? "GPS appareil" + (accuracy ? " (±"+Math.round(accuracy)+" m)" : "") : "Démo";
+  $("gpsDist").textContent = fmtDist(dist);
+  $("gpsCamp").textContent = fmtDist(hav(gps,CAMP)) + " " + cap(gps,CAMP);
+  $("gpsWater").textContent = fmtDist(hav(gps,WATER)) + " " + cap(gps,WATER);
+}
+function startDemoGps(){
+  if (watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; }
+  gpsMode = "demo"; trail = []; dist = 0; accuracy = null; setPos(demoPos(gpsT).lat, demoPos(gpsT).lng);
+  if (map) map.setView([gps.lat, gps.lng], 14);
+  $("mapMessage").textContent = "Parcours de démonstration dans le Namib.";
+}
+$("btnDemoGps").addEventListener("click", startDemoGps);
+$("btnLocate").addEventListener("click", () => {
+  if (!navigator.geolocation){ $("mapMessage").textContent = "Géolocalisation indisponible sur cet appareil."; return; }
+  $("mapMessage").textContent = "Demande d'autorisation GPS…";
+  let first = true;
+  if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+  watchId = navigator.geolocation.watchPosition(p => {
+    gpsMode = "real"; accuracy = p.coords.accuracy;
+    if (first){ trail = []; dist = 0; first = false; if (map) map.setView([p.coords.latitude, p.coords.longitude], 16); }
+    setPos(p.coords.latitude, p.coords.longitude);
+    $("mapMessage").textContent = "Position GPS de l'appareil suivie en direct.";
+  }, e => { $("mapMessage").textContent = "GPS refusé ou indisponible : " + e.message; }, {enableHighAccuracy:true, timeout:15000, maximumAge:3000});
+});
+
+/* ===== Affichage ===== */
+function updateMetric(s, r, p){
+  $("vRisk").textContent = Math.round(r); $("kRisk").textContent = Math.round(r);
+  $("vBpm").textContent = Math.round(s.bpm); $("kBpm").textContent = Math.round(s.bpm);
+  $("svBpm").textContent = Math.round(s.bpm)+" bpm"; $("svTemp").textContent = s.temp.toFixed(1)+" °C";
+  $("vTemp").textContent = s.temp.toFixed(1); $("kTemp").textContent = s.temp.toFixed(1)+"°";
+  $("vAir").textContent = s.tair.toFixed(1); $("vHydra").textContent = Math.round(s.hydra); $("vSpo2").textContent = Math.round(s.spo2);
+  $("gaugeProgress").style.strokeDashoffset = 2*Math.PI*80*(1-r/100);
+  const st = $("riskStatus");
+  st.className = "status" + (r>=SEUIL ? " danger" : r>40 ? " warn" : "");
+  st.textContent = r>=SEUIL ? "● Vigilance élevée" : r>40 ? "● Surveillance renforcée" : "● Situation stable";
+  $("riskTitle").textContent = r>=SEUIL ? "Seuil de vigilance dépassé" : r>40 ? "Risque en augmentation" : "Conditions favorables";
+  $("riskDescription").textContent = r>=SEUIL ? "Les valeurs simulées dépassent le seuil configuré. Interrompre l'effort et vérifier la situation."
+    : r>40 ? "Certains paramètres contribuent à une hausse du score. Surveillez leur évolution."
+    : "Les paramètres reçus restent sous le seuil de vigilance défini pour cette démonstration.";
+  const map2 = {heart:"Heart", air:"Air", hydra:"Hydra", body:"Body"};
+  Object.keys(map2).forEach(k => {
+    $("bar"+map2[k]).style.width = Math.min(100, p[k]/60*100)+"%";
+    $("part"+map2[k]).textContent = "+"+Math.round(p[k]);
+  });
+}
+
+function render(){
+  /* Le bouton de la page ajoute un choc local par-dessus les données reçues */
+  const s = {...state, bpm:clamp(state.bpm+shock,40,200), temp:state.temp+shock*.012, hydra:Math.max(0,state.hydra-shock*.1)};
+  const p = parts(s), r = riskScore(s);
+  view = {s, r, p};
+  stats.maxBpm = Math.max(stats.maxBpm, Math.round(s.bpm)); stats.maxRisk = Math.max(stats.maxRisk, Math.round(r));
+  updateMetric(s, r, p);
+
+  const alert = r >= SEUIL;
+  $("alertBanner").classList.toggle("show", alert);
+  document.body.classList.toggle("alert-mode", alert);
+  if (alert && !alertOn){
+    alertOn = true; stats.alerts++; gpsAlert(true);
+    addHistory("Seuil de vigilance dépassé", r);
+    $("message").textContent = "Vigilance : seuil dépassé. Alerte transmise au QG (simulation).";
+    if (navigator.vibrate) navigator.vibrate([350,120,350]);
+    beep(3);
+    bubble("⚠ Seuil dépassé (" + Math.round(r) + "/100). " + advice(r, p), "bot warn");
+  } else if (!alert && alertOn && r < SEUIL-10){
+    alertOn = false; gpsAlert(false); addHistory("Retour sous le seuil", r);
+    $("message").textContent = "Le score est repassé sous le seuil.";
+  }
+
+  const time = new Date().toLocaleTimeString("fr-FR");
+  labels.push(time); labels.shift();
+  dRisk.push(Math.round(r)); dRisk.shift(); dBpm.push(Math.round(s.bpm)); dBpm.shift();
+  dAir.push(+s.tair.toFixed(1)); dAir.shift(); dHydra.push(Math.round(s.hydra)); dHydra.shift();
+  (!$("wrap1").hidden ? chart : chart2).update("none");
+  rows.push([new Date().toISOString(), Math.round(s.bpm), s.temp.toFixed(1), s.tair.toFixed(1), Math.round(s.hydra), Math.round(s.spo2), Math.round(r), alert?1:0, gps.lat.toFixed(5), gps.lng.toFixed(5)]);
+  if (rows.length > 5000) rows.shift();
+}
+
+/* ===== Assistant à règles ===== */
+const NAMES = {heart:"la fréquence cardiaque", air:"la température de l'air", hydra:"l'hydratation estimée", body:"la température corporelle"};
+function topFactor(p){ return Object.entries(p).sort((a,b) => b[1]-a[1])[0]; }
+function advice(r, p){
+  if (r >= SEUIL) return "Arrêtez l'effort, mettez-vous à l'ombre, buvez si vous êtes conscient, rafraîchissez-vous et prévenez le QG. En cas de confusion ou de perte de connaissance, appelez les secours.";
+  if (r > 40) return "Ralentissez, faites une pause à l'ombre et buvez. Facteur principal : " + NAMES[topFactor(p)[0]] + ".";
+  return "Tout va bien. Continuez à boire régulièrement et surveillez la chaleur.";
+}
+function bubble(text, cls){
+  const d = document.createElement("div"); d.className = "bubble " + cls; d.textContent = text;
+  $("chatLog").appendChild(d); $("chatLog").scrollTop = $("chatLog").scrollHeight;
+}
+function answer(q){
+  const {s, r, p} = view, t = q.toLowerCase(), top = topFactor(p);
+  const dc = hav(gps,CAMP), dw = hav(gps,WATER);
+  if (/bilan|r[ée]sum|rapport/.test(t)){
+    const min = Math.max(1, Math.round((Date.now()-stats.start)/60000));
+    return "Bilan de mission (" + min + " min) :\n• Risque max : " + stats.maxRisk + "/100\n• Rythme max : " + stats.maxBpm + " bpm\n• Alertes : " + stats.alerts + "\n• Distance parcourue : " + fmtDist(dist) + "\n• Hydratation actuelle : " + Math.round(s.hydra) + " %";
+  }
+  if (/que faire|conseil|action|dois|faut/.test(t)) return advice(r, p);
+  if (/pourquoi|score|risque|indice/.test(t))
+    return "Le score est " + Math.round(r) + "/100 (seuil " + SEUIL + "). Il additionne le rythme cardiaque, la température de l'air, l'hydratation estimée et la température corporelle. " + (top[1] > 0 ? "Le facteur le plus lourd est " + NAMES[top[0]] + " (+" + Math.round(top[1]) + ")." : "Aucun facteur n'ajoute de risque pour le moment.");
+  if (/eau|hydrat|boire|soif/.test(t)) return "Hydratation estimée : " + Math.round(s.hydra) + " % (indice simulé, pas une mesure réelle). Le point d'eau est à " + fmtDist(dw) + " au " + cap(gps,WATER) + ".";
+  if (/camp|abri|ombre|retour/.test(t)) return "Le camp de base est à " + fmtDist(dc) + " au " + cap(gps,CAMP) + ". Le point d'eau est à " + fmtDist(dw) + " au " + cap(gps,WATER) + ".";
+  if (/gps|position|o[uù]|distance/.test(t)) return "Vous êtes à " + $("gpsCoords").textContent + ". Camp de base : " + fmtDist(dc) + " (" + cap(gps,CAMP) + "). Point d'eau : " + fmtDist(dw) + " (" + cap(gps,WATER) + ").";
+  if (/temp|chaud|chaleur/.test(t)) return "Air : " + s.tair.toFixed(1) + " °C. Corps estimé : " + s.temp.toFixed(1) + " °C. Au-delà de 38 °C d'air, chaque degré ajoute au score ; cherchez l'ombre et réduisez l'effort.";
+  if (/bpm|coeur|cœur|cardiaque|pouls/.test(t)) return "Rythme cardiaque : " + Math.round(s.bpm) + " bpm. Il compte dans le score au-delà de 90 bpm. La valeur est simulée ou reçue par MQTT.";
+  if (/spo2|oxyg/.test(t)) return "SpO₂ : " + Math.round(s.spo2) + " %. Elle baisse légèrement avec l'effort dans la simulation.";
+  if (/sos|urgence|secours|malaise/.test(t)) return "Le bouton SOS publie un événement avec votre position. Il ne contacte pas les secours réels : en danger, appelez directement les secours locaux.";
+  if (/sc[ée]nario|mode|simul/.test(t)) return "Trois modes existent : normal, chaleur extrême et malaise simulé. Ils se règlent dans la carte « Scénarios de simulation ». Mode actif : " + MODES[mode] + ".";
+  if (/bonjour|salut|hello/.test(t)) return "Bonjour ! Demandez-moi le score, quoi faire, la position, l'eau ou un bilan.";
+  return "Je peux répondre sur le score, les conseils, la position GPS, l'eau, la température, le rythme cardiaque ou le bilan de mission.";
+}
+function sendChat(text){
+  const q = (text ?? $("chatInput").value).trim(); if (!q) return;
+  bubble(q, "me"); bubble(answer(q), "bot"); $("chatInput").value = "";
+}
+$("sendChat").addEventListener("click", () => sendChat());
+$("chatInput").addEventListener("keydown", e => { if (e.key === "Enter") sendChat(); });
+$("chips").addEventListener("click", e => { const b = e.target.closest("button"); if (b) sendChat(b.textContent); });
+
+/* ===== Actions ===== */
+function sendSOS(){
+  const pkt = {type:"SOS", time:new Date().toISOString(), risk:Math.round(view.r), gps};
+  publish(SOS_TOPIC, pkt);
+  addHistory("SOS demandé — " + $("gpsCoords").textContent, view.r);
+  $("message").textContent = (client && client.connected) ? "SOS publié sur MQTT avec la position (simulation)." : "SOS enregistré localement (simulation).";
+  if (navigator.vibrate) navigator.vibrate([180,100,180]);
+}
+function setMode(next, send = true){
+  mode = next; $("scenario").value = next; $("modeLabel").textContent = MODES[next];
+  if (send) publish(CMD_TOPIC, next);
+  addHistory("Mode « " + MODES[next] + " » activé", view.r);
+  $("scenarioMessage").textContent = (send && Date.now()-lastMsg < 3000) ? "Commande envoyée à l'ESP32 : " + MODES[next] + "." : "Mode appliqué à la simulation locale : " + MODES[next] + ".";
+}
+$("applyScenario").addEventListener("click", () => setMode($("scenario").value));
+$("btnSim").addEventListener("click", () => {
+  shock = 120; publish(CMD_TOPIC, "choc");
+  $("message").textContent = "Dépassement simulé déclenché.";
+  addHistory("Dépassement simulé", view.r);
+  render();
+});
+$("btnSos").addEventListener("click", sendSOS);
+$("btnDemo").addEventListener("click", () => {
+  demoTime = 0; shock = 0;
+  $("message").textContent = "Démo lancée : montée du risque, alerte, SOS puis retour au calme.";
+  addHistory("Démo de mission démarrée", view.r);
+});
+$("btnSound").addEventListener("click", async () => {
+  soundOn = !soundOn;
+  if (soundOn){
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC){ audioCtx = audioCtx || new AC(); await audioCtx.resume(); beep(1); }
+  }
+  $("btnSound").setAttribute("aria-pressed", String(soundOn));
+  $("btnSound").title = soundOn ? "Alerte sonore activée" : "Alerte sonore désactivée";
+});
+$("btnCsv").addEventListener("click", () => {
+  const head = "date;bpm;temp_corps_C;temp_air_C;hydratation_pct;spo2_pct;risque;alerte;lat;lng";
+  const csv = "\uFEFF" + head + "\n" + rows.map(r => r.join(";")).join("\n");
+  const url = URL.createObjectURL(new Blob([csv], {type:"text/csv;charset=utf-8"}));
+  const a = document.createElement("a"); a.href = url; a.download = "desertring_mission.csv"; a.click();
+  URL.revokeObjectURL(url);
+});
+$("clearHistory").addEventListener("click", () => {
+  if (!confirm("Effacer le journal enregistré dans ce navigateur ?")) return;
+  logs = []; try{ localStorage.removeItem("desertring_log"); }catch(e){} renderHistory();
+});
+$("checklist").addEventListener("change", () => {
+  const boxes = [...$("checklist").querySelectorAll("input")], n = boxes.filter(x => x.checked).length;
+  $("checkProgress").textContent = n + " / " + boxes.length + " validés";
+  if (n === boxes.length) $("message").textContent = "Checklist terminée : tous les points sont validés.";
+});
+
+/* ===== Boucle d'une seconde ===== */
+setInterval(() => {
+  tick++;
+  $("clock").textContent = " · " + new Date().toLocaleTimeString("fr-FR", {hour:"2-digit", minute:"2-digit"});
+  if (Date.now()-lastMsg >= 3000) simulate();          /* 3 s sans message Wokwi : on bascule en simulation */
+  if (gpsMode === "demo" && !alertOn){ gpsT++; const d = demoPos(gpsT); setPos(d.lat, d.lng); }   /* immobile pendant l'alerte */
+  if (demoTime >= 0){
+    demoTime++;
+    if (demoTime <= 12) shock += 10;
+    if (demoTime === 30) sendSOS();
+    if (demoTime > 30) shock *= .85;
+    if (demoTime >= 60){ demoTime = -1; $("message").textContent = "Démo terminée."; addHistory("Démo terminée", view.r); }
+  }
+  shock *= .97;
+  updateConn();
+  render();
+}, 1000);
+
+initMap(); renderHistory(); updateGpsUI(); connectMQTT(); updateConn(); render();
+</script>
+</body>
+</html>

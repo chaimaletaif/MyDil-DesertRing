@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "author": "Equipe DesertRing",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-pushbutton", "id": "btn1", "top": 20, "left": 140, "attrs": { "color": "green" } },
+    { "type": "wokwi-resistor", "id": "r1", "top": 110, "left": 130, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "led1", "top": 190, "left": 150, "attrs": { "color": "red" } },
+    { "type": "wokwi-buzzer", "id": "bz1", "top": 90, "left": 230, "attrs": { "volume": "0.1" } }
+  ],
+  "connections": [
+    [ "esp:4", "btn1:1.r", "green", [] ],
+    [ "btn1:2.r", "esp:GND.2", "black", [] ],
+    [ "esp:2", "r1:1", "orange", [] ],
+    [ "r1:2", "led1:A", "orange", [] ],
+    [ "led1:C", "esp:GND.2", "black", [] ],
+    [ "esp:5", "bz1:2", "blue", [] ],
+    [ "bz1:1", "esp:GND.2", "black", [] ]
+  ],
+  "dependencies": {}
+}
